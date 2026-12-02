@@ -1,0 +1,33 @@
+[tool.poetry]
+name = "ruleflow-backend"
+version = "2.0.0"
+description = "RuleFlow Customer Master Data AI Business Rules API"
+authors = ["RuleFlow Team <team@ruleflow.local>"]
+readme = "../README.md"
+packages = [{ include = "app" }]
+
+[tool.poetry.dependencies]
+python = "^3.12"
+fastapi = "^0.115.6"
+uvicorn = { extras = ["standard"], version = "^0.34.0" }
+sqlalchemy = "^2.0.36"
+psycopg = { extras = ["binary"], version = "^3.2.3" }
+alembic = "^1.14.0"
+pydantic = "^2.10.4"
+pydantic-settings = "^2.7.0"
+openai = "^1.58.1"
+python-dotenv = "^1.0.1"
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.8.4"
+mypy = "^1.14.0"
+pytest = "^8.3.4"
+httpx = "^0.28.1"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"

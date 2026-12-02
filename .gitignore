@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+backend/demo.db
+frontend/node_modules/
+frontend/dist/
+.env
+
+backend/customer_master_demo.db
