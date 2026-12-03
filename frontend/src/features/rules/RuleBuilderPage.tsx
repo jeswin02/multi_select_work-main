@@ -1,96 +1,350 @@
-import { useState } from 'react';
-import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import { useState, type FormEvent } from 'react';
 import AddIcon from '@mui/icons-material/Add';
+import DownloadIcon from '@mui/icons-material/Download';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
-import FormControl from '@mui/material/FormControl';
-import InputLabel from '@mui/material/InputLabel';
-import MenuItem from '@mui/material/MenuItem';
-import Paper from '@mui/material/Paper';
-import Select from '@mui/material/Select';
+import CircularProgress from '@mui/material/CircularProgress';
 import Stack from '@mui/material/Stack';
-import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { RuleLogicEditor } from '../../components/RuleLogicEditor';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FORM_TYPES } from '../../constants/ruleflow';
 import { useAppDispatch } from '../../store';
-import { useDisableRuleMutation, useDraftRuleWithAiMutation, useGetFieldsQuery, useGetMetaQuery, useGetRulesQuery, useSaveRuleMutation } from '../../store/api/ruleflowApi';
+import {
+  API_BASE_URL,
+  useDisableRuleMutation,
+  useDraftRuleWithAiMutation,
+  useGetAiStatusQuery,
+  useGetFieldsQuery,
+  useGetMetaQuery,
+  useGetRulesQuery,
+  useGetTemplatesQuery,
+  useSaveRuleMutation,
+  useTestAiConnectivityMutation,
+} from '../../store/api/ruleflowApi';
 import { showToast } from '../../store/workspaceSlice';
 import type { LogicNode, Rule, RuleInput } from '../../types/ruleflow';
 import { extractErrorMessage } from '../../utils/logicUtils';
+import { AiRuleAssistantCard } from './AiRuleAssistantCard';
+import { RuleCatalogPanel } from './RuleCatalogPanel';
+import { RuleDesignerForm } from './RuleDesignerForm';
 
-const emptyRule = (): RuleInput => ({ id: null, target_field: '', name: '', description: '', form_types: [], severity: 'error', enabled: true, logic: { applicability: null, expectation: { all: [] } }, message: '', action: 'REJECT', priority: 100 });
+const emptyRule = (): RuleInput => ({
+  id: null,
+  target_field: '',
+  name: '',
+  description: '',
+  form_types: [...FORM_TYPES],
+  template_codes: [],
+  severity: 'error',
+  enabled: true,
+  logic: { applicability: null, expectation: { all: [] } },
+  message: '',
+  action: 'REJECT',
+  priority: 100,
+});
 
-function hasCondition(node: LogicNode): boolean {
+function hasCondition(node: LogicNode | null | undefined): boolean {
+  if (!node || typeof node !== 'object') return false;
   if ('field' in node) return Boolean(node.field);
   if ('not' in node) return hasCondition(node.not);
-  return ('all' in node ? node.all : node.any).some(hasCondition);
+  if ('all' in node && Array.isArray(node.all)) return node.all.some(hasCondition);
+  if ('any' in node && Array.isArray(node.any)) return node.any.some(hasCondition);
+  return false;
 }
 
 export function RuleBuilderPage() {
   const dispatch = useAppDispatch();
   const { data: rules = [], isLoading, isError } = useGetRulesQuery();
   const { data: meta } = useGetMetaQuery();
+  const { data: templates = [] } = useGetTemplatesQuery();
+  const { data: aiStatus } = useGetAiStatusQuery();
   useGetFieldsQuery();
+
   const [saveRule, saveState] = useSaveRuleMutation();
   const [draftWithAi, aiState] = useDraftRuleWithAiMutation();
+  const [testAi, testState] = useTestAiConnectivityMutation();
   const [disableRule] = useDisableRuleMutation();
-  const [draft, setDraft] = useState<RuleInput>(emptyRule());
-  const [editing, setEditing] = useState<string | null>(null);
+
+  const [draft, setDraft] = useState<RuleInput>(emptyRule);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState('');
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [aiModeLabel, setAiModeLabel] = useState('');
+  const [assumptions, setAssumptions] = useState('');
+  const [confirmDisableId, setConfirmDisableId] = useState<string | null>(null);
+  const [generatingTemplate, setGeneratingTemplate] = useState<string | null>(null);
+
   const fields = meta?.fields ?? {};
-  const updateLogic = (patch: Partial<RuleInput['logic']>) => setDraft((old) => ({ ...old, logic: { ...old.logic, ...patch } }));
-  const startNew = () => { setDraft(emptyRule()); setEditing(null); setPrompt(''); };
-  const edit = (rule: Rule) => {
-    setEditing(rule.id);
-    const logic = rule.logic?.expectation ? rule.logic : { applicability: null, expectation: { not: rule.logic as unknown as LogicNode } };
-    setDraft({ ...rule, logic });
+  const formTypes = meta?.form_types?.length ? meta.form_types : FORM_TYPES;
+
+  const notifyError = (error: unknown) =>
+    dispatch(showToast({ message: extractErrorMessage(error), severity: 'error' }));
+
+  const handleStartNew = () => {
+    setDraft(emptyRule());
+    setEditingId(null);
     setPrompt('');
-  };
-  const notifyError = (error: unknown) => dispatch(showToast({ message: extractErrorMessage(error), severity: 'error' }));
-  const generate = async () => {
-    try {
-      const result = await draftWithAi({ prompt, target_field: draft.target_field, form_types: draft.form_types, existing_rule: editing ? draft : null }).unwrap();
-      setDraft((old) => ({ ...old, ...result, id: editing, target_field: result.target_field || old.target_field, enabled: true }));
-      dispatch(showToast({ message: `Draft generated in ${result.ai_mode === 'openai' ? 'OpenAI' : 'demo'} mode. Review it before saving.`, severity: 'success' }));
-    } catch (error) { notifyError(error); }
-  };
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!draft.target_field || !draft.form_types.length || !hasCondition(draft.logic.expectation)) {
-      dispatch(showToast({ message: 'Select a field and at least one form type, and add an expectation condition.', severity: 'error' })); return;
-    }
-    try {
-      const saved = await saveRule(draft).unwrap();
-      setEditing(saved.id); setDraft({ ...saved, logic: saved.logic });
-      dispatch(showToast({ message: `Rule ${saved.id} saved as version ${saved.version}.`, severity: 'success' }));
-    } catch (error) { notifyError(error); }
-  };
-  const deactivate = async () => {
-    if (!confirmId) return;
-    try { await disableRule(confirmId).unwrap(); dispatch(showToast({ message: 'Rule disabled.', severity: 'success' })); }
-    catch (error) { notifyError(error); }
-    setConfirmId(null);
+    setAiModeLabel('');
+    setAssumptions('');
   };
 
-  return <Box>
-    <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2.5 }}><Box><Typography variant="h2" sx={{ fontSize: 22 }}>Configure business rules</Typography><Typography color="text.secondary">Draft rules with AI, refine their conditions, then publish a version.</Typography></Box><Button startIcon={<AddIcon />} variant="contained" onClick={startNew}>New field rule</Button></Box>
-    <Paper sx={{ p: 2.5, mb: 2.5, borderRadius: '13px' }}><Typography variant="h3" sx={{ mb: 1.5 }}><AutoAwesomeIcon sx={{ mr: 1, verticalAlign: 'middle' }} />AI Rule Assistant</Typography><Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 2fr auto' }, gap: 1.5, alignItems: 'start' }}><FormControl size="small"><InputLabel>Field to validate</InputLabel><Select label="Field to validate" value={draft.target_field} onChange={(e) => setDraft({ ...draft, target_field: e.target.value })}><MenuItem value="">Select a field</MenuItem>{Object.entries(fields).map(([id, f]) => <MenuItem key={id} value={id}>{f.label || id}</MenuItem>)}</Select></FormControl><TextField size="small" multiline minRows={2} label="Describe the rule" value={prompt} onChange={(e) => setPrompt(e.target.value)} /><Button disabled={aiState.isLoading || !prompt.trim() || !draft.target_field} onClick={() => void generate()} variant="contained">{aiState.isLoading ? 'Generating…' : 'Generate draft'}</Button></Box></Paper>
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(260px, .8fr) minmax(0, 2fr)' }, gap: 2 }}>
-      <Paper sx={{ p: 2, borderRadius: '13px' }}><Typography variant="h3">Rule catalogue ({rules.length})</Typography>{isError && <Typography color="error">Could not load rules.</Typography>}{isLoading && <Typography>Loading…</Typography>}<Stack spacing={1.25} sx={{ mt: 1.5 }}>{rules.map((rule) => <Paper variant="outlined" key={rule.id} sx={{ p: 1.5 }}><Typography fontWeight={700}>{rule.name}</Typography><Typography variant="caption" color="text.secondary">{rule.id} · v{rule.version} · {rule.enabled ? 'Active' : 'Disabled'}</Typography><Typography variant="body2" sx={{ my: .75 }}>{rule.description}</Typography><Stack direction="row"><Button size="small" onClick={() => edit(rule)}>Edit</Button><Button size="small" color="error" disabled={!rule.enabled} onClick={() => setConfirmId(rule.id)}>Disable</Button></Stack></Paper>)}</Stack></Paper>
-      <Paper component="form" onSubmit={(e: React.FormEvent) => void save(e)} sx={{ p: 2.5, borderRadius: '13px' }}><Typography variant="h3" sx={{ mb: 2 }}>{editing ? 'Edit field rule' : 'Rule designer'}</Typography><Stack spacing={1.5}>
-        <FormControl size="small" fullWidth><InputLabel>Field to validate</InputLabel><Select required label="Field to validate" value={draft.target_field} onChange={(e) => setDraft({ ...draft, target_field: e.target.value })}><MenuItem value="">Select a field</MenuItem>{Object.entries(fields).map(([id, f]) => <MenuItem key={id} value={id}>{f.label || id}</MenuItem>)}</Select></FormControl>
-        <TextField required label="Rule name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-        <TextField label="Description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
-        <Box><Typography variant="caption">Applicable form types</Typography>{FORM_TYPES.map((form) => <Box key={form} sx={{ display: 'flex', alignItems: 'center' }}><Checkbox checked={draft.form_types.includes(form)} onChange={(e) => setDraft({ ...draft, form_types: e.target.checked ? [...draft.form_types, form] : draft.form_types.filter((f) => f !== form) })} />{form}</Box>)}</Box>
-        <Typography fontWeight={700}>Applicability (optional)</Typography>{draft.logic.applicability ? <><RuleLogicEditor value={draft.logic.applicability} fields={fields} preferredField="customer_type" onChange={(applicability) => updateLogic({ applicability })} /><Button size="small" onClick={() => updateLogic({ applicability: null })}>Apply to all selected form types</Button></> : <Button startIcon={<AddIcon />} onClick={() => updateLogic({ applicability: { all: [] } })}>Add applicability condition</Button>}
-        <Typography fontWeight={700}>Business expectations</Typography><RuleLogicEditor value={draft.logic.expectation} fields={fields} preferredField={draft.target_field} onChange={(expectation) => updateLogic({ expectation })} />
-        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}><FormControl size="small"><InputLabel>Failure action</InputLabel><Select label="Failure action" value={draft.action} onChange={(e) => setDraft({ ...draft, action: e.target.value })}><MenuItem value="REJECT">Reject submission</MenuItem><MenuItem value="REVIEW">Route for review</MenuItem></Select></FormControl><FormControl size="small"><InputLabel>Severity</InputLabel><Select label="Severity" value={draft.severity} onChange={(e) => setDraft({ ...draft, severity: e.target.value })}><MenuItem value="error">Blocking error</MenuItem><MenuItem value="warning">Warning</MenuItem></Select></FormControl><TextField required label="User-facing message" value={draft.message} onChange={(e) => setDraft({ ...draft, message: e.target.value })} /><TextField type="number" label="Priority (lower runs first)" value={draft.priority} onChange={(e) => setDraft({ ...draft, priority: Number(e.target.value) })} /></Box>
-        <Button type="submit" variant="contained" disabled={saveState.isLoading}>{saveState.isLoading ? 'Saving…' : `Save ${editing ? 'rule version' : 'field rule'}`}</Button>
-      </Stack></Paper>
-    </Box><ConfirmDialog open={Boolean(confirmId)} title="Disable rule?" message="Existing submissions will retain their execution history." confirmLabel="Disable rule" onCancel={() => setConfirmId(null)} onConfirm={() => void deactivate()} />
-  </Box>;
+  const handleEdit = (rule: Rule) => {
+    const normalized = rule.logic?.expectation
+      ? rule.logic
+      : { applicability: null, expectation: { not: rule.logic as unknown as LogicNode } };
+    setEditingId(rule.id);
+    setDraft({
+      ...rule,
+      template_codes: rule.template_codes ?? [],
+      logic: normalized,
+    });
+    setPrompt('');
+    setAiModeLabel('');
+    setAssumptions('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleGenerate = async () => {
+    try {
+      const result = await draftWithAi({
+        prompt,
+        target_field: null,
+        form_types: draft.form_types.length > 0 ? draft.form_types : [...formTypes],
+        template_codes: draft.template_codes ?? [],
+        existing_rule: editingId ? draft : null,
+      }).unwrap();
+
+      const nextLogic = result.logic ?? { applicability: null, expectation: { all: [] } };
+      setDraft((old) => ({
+        ...old,
+        ...result,
+        id: editingId,
+        target_field: result.target_field || old.target_field,
+        template_codes: result.template_codes ?? old.template_codes ?? [],
+        enabled: true,
+        logic: nextLogic,
+      }));
+      setAiModeLabel(
+        result.ai_mode === 'openai'
+          ? 'Generated with OpenAI'
+          : 'Generated with WHEN-THEN drafter',
+      );
+      setAssumptions(result.assumptions ?? '');
+      dispatch(
+        showToast({
+          message: 'AI populated WHEN and THEN conditions below. Edit or save when ready.',
+          severity: 'success',
+        }),
+      );
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
+  const handleTestAi = async () => {
+    try {
+      const res = await testAi().unwrap();
+      dispatch(
+        showToast({
+          message: `OpenAI connected (${res.model}, ${res.latency_ms}ms).`,
+          severity: 'success',
+        }),
+      );
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
+  const handleSave = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!hasCondition(draft.logic.expectation)) {
+      dispatch(
+        showToast({
+          message: 'Add at least one THEN expectation before saving.',
+          severity: 'error',
+        }),
+      );
+      return;
+    }
+
+    const payload: RuleInput = {
+      ...draft,
+      target_field: null,
+      form_types: draft.form_types.length > 0 ? draft.form_types : [...formTypes],
+    };
+
+    try {
+      const saved = await saveRule(payload).unwrap();
+      setEditingId(saved.id);
+      setDraft({ ...saved, template_codes: saved.template_codes ?? [], logic: saved.logic });
+      dispatch(
+        showToast({
+          message: `Rule ${saved.id} saved as version ${saved.version}.`,
+          severity: 'success',
+        }),
+      );
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
+  const handleDisableConfirm = async () => {
+    if (!confirmDisableId) return;
+    try {
+      await disableRule(confirmDisableId).unwrap();
+      dispatch(showToast({ message: 'Rule disabled.', severity: 'success' }));
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      setConfirmDisableId(null);
+    }
+  };
+
+  const handleGenerateExcel = async (templateCode: string) => {
+    setGeneratingTemplate(templateCode);
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/templates/${encodeURIComponent(templateCode)}/generate`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ apply_rules: true, context: {} }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(`Failed to generate ${templateCode} Excel (${response.status})`);
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get('Content-Disposition') ?? '';
+      const match = /filename="?([^";]+)"?/i.exec(disposition);
+      const filename = match?.[1] ?? `${templateCode}_template.xlsx`;
+
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(url);
+
+      dispatch(
+        showToast({
+          message: `Generated ${templateCode} Excel workbook using configured business rules.`,
+          severity: 'success',
+        }),
+      );
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      setGeneratingTemplate(null);
+    }
+  };
+
+  return (
+    <Box>
+      <Box
+        sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: { xs: 'flex-start', sm: 'center' },
+          flexDirection: { xs: 'column', sm: 'row' },
+          gap: 1.5,
+          mb: 2.5,
+        }}
+      >
+        <Box>
+          <Typography
+            sx={{ fontSize: 10, letterSpacing: '1.3px', color: '#6982c7', fontWeight: 700 }}
+          >
+            BUSINESS RULE MANAGEMENT
+          </Typography>
+          <Typography variant="h2" sx={{ fontSize: 22, my: 0.5 }}>
+            WHEN → THEN business rules
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Draft rules with AI or configure WHEN conditions and THEN expectations visually, then
+            generate FM or MDM Excel templates.
+          </Typography>
+        </Box>
+
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          {templates.map((tpl) => {
+            const busy = generatingTemplate === tpl.code;
+            return (
+              <Button
+                key={tpl.id}
+                variant="outlined"
+                startIcon={
+                  busy ? <CircularProgress size={15} color="inherit" /> : <DownloadIcon />
+                }
+                disabled={busy}
+                onClick={() => void handleGenerateExcel(tpl.code)}
+              >
+                {busy ? 'Generating…' : `Generate ${tpl.code} Excel`}
+              </Button>
+            );
+          })}
+          <Button startIcon={<AddIcon />} variant="contained" onClick={handleStartNew}>
+            New business rule
+          </Button>
+        </Stack>
+      </Box>
+
+      <AiRuleAssistantCard
+        templates={templates}
+        selectedTemplateCodes={draft.template_codes ?? []}
+        prompt={prompt}
+        aiStatus={aiStatus}
+        aiModeLabel={aiModeLabel}
+        assumptions={assumptions}
+        isDrafting={aiState.isLoading}
+        isTesting={testState.isLoading}
+        onTemplateCodesChange={(template_codes) =>
+          setDraft((old) => ({ ...old, template_codes }))
+        }
+        onPromptChange={setPrompt}
+        onGenerate={() => void handleGenerate()}
+        onTestConnectivity={() => void handleTestAi()}
+      />
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', lg: 'minmax(280px, 0.85fr) minmax(0, 1.85fr)' },
+          gap: 2.25,
+          alignItems: 'start',
+        }}
+      >
+        <RuleCatalogPanel
+          rules={rules}
+          fields={fields}
+          editingId={editingId}
+          isLoading={isLoading}
+          isError={isError}
+          onEdit={handleEdit}
+          onRequestDisable={setConfirmDisableId}
+        />
+
+        <RuleDesignerForm
+          draft={draft}
+          editingId={editingId}
+          fields={fields}
+          templates={templates}
+          formTypes={formTypes}
+          isSaving={saveState.isLoading}
+          onDraftChange={setDraft}
+          onSave={(event) => void handleSave(event)}
+        />
+      </Box>
+
+      <ConfirmDialog
+        open={Boolean(confirmDisableId)}
+        title="Disable rule?"
+        message="Existing submissions will retain their execution history."
+        confirmLabel="Disable rule"
+        onCancel={() => setConfirmDisableId(null)}
+        onConfirm={() => void handleDisableConfirm()}
+      />
+    </Box>
+  );
 }

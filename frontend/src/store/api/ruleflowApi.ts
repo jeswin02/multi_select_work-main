@@ -7,26 +7,43 @@ import type {
   ApprovalPolicy,
   ApprovalPolicyInput,
   ApproverConfigInput,
+  ExcelTemplate,
+  ExcelTemplateInput,
   FieldMetadataInput,
   FieldMetadataListItem,
+  GenerateTemplateInput,
   HealthResponse,
   MetaResponse,
   Rule,
   RuleInput,
+  RuleResolutionPreview,
+  SectionFieldInput,
+  SectionMasterInput,
+  SectionTableColumnInput,
+  SectionTableInput,
   Submission,
   SubmissionCreateResponse,
   SubmissionPayload,
   ValidationResult,
 } from '../../types/ruleflow';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
 export const ruleflowApi = createApi({
   reducerPath: 'ruleflowApi',
   baseQuery: fetchBaseQuery({
     baseUrl: API_BASE_URL,
   }),
-  tagTypes: ['Meta', 'Fields', 'Rules', 'Submissions', 'Policies', 'Approvers', 'AiStatus'],
+  tagTypes: [
+    'Meta',
+    'Fields',
+    'Rules',
+    'Submissions',
+    'Policies',
+    'Approvers',
+    'AiStatus',
+    'Templates',
+  ],
   endpoints: (builder) => ({
     getHealth: builder.query<HealthResponse, void>({
       query: () => '/api/health',
@@ -165,6 +182,100 @@ export const ruleflowApi = createApi({
         body,
       }),
     }),
+    getTemplates: builder.query<ExcelTemplate[], void>({
+      query: () => '/api/templates',
+      providesTags: ['Templates'],
+    }),
+    saveTemplate: builder.mutation<ExcelTemplate, ExcelTemplateInput>({
+      query: (body) => ({
+        url: '/api/templates',
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Templates'],
+    }),
+    saveSection: builder.mutation<
+      ExcelTemplate,
+      { templateRef: string; body: SectionMasterInput }
+    >({
+      query: ({ templateRef, body }) => ({
+        url: `/api/templates/${encodeURIComponent(templateRef)}/sections`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Templates'],
+    }),
+    deleteSection: builder.mutation<{ ok: boolean; deleted_id: string }, string>({
+      query: (sectionId) => ({
+        url: `/api/templates/sections/${encodeURIComponent(sectionId)}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Templates'],
+    }),
+    saveSectionField: builder.mutation<
+      ExcelTemplate,
+      { sectionId: string; body: SectionFieldInput }
+    >({
+      query: ({ sectionId, body }) => ({
+        url: `/api/templates/sections/${encodeURIComponent(sectionId)}/fields`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Templates', 'Fields', 'Meta'],
+    }),
+    deleteSectionField: builder.mutation<{ ok: boolean; deleted_id: string }, string>({
+      query: (sectionFieldId) => ({
+        url: `/api/templates/fields/${encodeURIComponent(sectionFieldId)}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Templates'],
+    }),
+    saveSectionTable: builder.mutation<
+      ExcelTemplate,
+      { sectionId: string; body: SectionTableInput }
+    >({
+      query: ({ sectionId, body }) => ({
+        url: `/api/templates/sections/${encodeURIComponent(sectionId)}/tables`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Templates'],
+    }),
+    deleteSectionTable: builder.mutation<{ ok: boolean; deleted_id: string }, string>({
+      query: (tableId) => ({
+        url: `/api/templates/tables/${encodeURIComponent(tableId)}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Templates'],
+    }),
+    saveTableColumn: builder.mutation<
+      ExcelTemplate,
+      { tableId: string; body: SectionTableColumnInput }
+    >({
+      query: ({ tableId, body }) => ({
+        url: `/api/templates/tables/${encodeURIComponent(tableId)}/columns`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['Templates'],
+    }),
+    deleteTableColumn: builder.mutation<{ ok: boolean; deleted_id: string }, string>({
+      query: (columnId) => ({
+        url: `/api/templates/columns/${encodeURIComponent(columnId)}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Templates'],
+    }),
+    previewTemplateRules: builder.mutation<
+      RuleResolutionPreview,
+      { templateRef: string; body: GenerateTemplateInput }
+    >({
+      query: ({ templateRef, body }) => ({
+        url: `/api/templates/${encodeURIComponent(templateRef)}/preview-rules`,
+        method: 'POST',
+        body,
+      }),
+    }),
   }),
 });
 
@@ -190,4 +301,15 @@ export const {
   useGetAiStatusQuery,
   useTestAiConnectivityMutation,
   useDraftRuleWithAiMutation,
+  useGetTemplatesQuery,
+  useSaveTemplateMutation,
+  useSaveSectionMutation,
+  useDeleteSectionMutation,
+  useSaveSectionFieldMutation,
+  useDeleteSectionFieldMutation,
+  useSaveSectionTableMutation,
+  useDeleteSectionTableMutation,
+  useSaveTableColumnMutation,
+  useDeleteTableColumnMutation,
+  usePreviewTemplateRulesMutation,
 } = ruleflowApi;

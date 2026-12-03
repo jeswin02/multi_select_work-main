@@ -7,6 +7,7 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import GroupIcon from '@mui/icons-material/Group';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -26,6 +27,7 @@ import { useAppDispatch, useAppSelector } from '../../store';
 import {
   useCreateSubmissionMutation,
   useGetApproversQuery,
+  useGetHealthQuery,
   useGetMetaQuery,
   useGetRulesQuery,
   useValidateSubmissionMutation,
@@ -39,7 +41,8 @@ export function NewSubmissionPage() {
   const dispatch = useAppDispatch();
   const currentUser = useAppSelector((s) => s.workspace.currentUser);
 
-  const { data: meta } = useGetMetaQuery();
+  const { data: health, isError: isHealthError } = useGetHealthQuery();
+  const { data: meta, isError: isMetaError } = useGetMetaQuery();
   const { data: rules = [] } = useGetRulesQuery();
   const { data: approvers = {} } = useGetApproversQuery();
   const [validateSubmission, { isLoading: isValidating }] = useValidateSubmissionMutation();
@@ -125,7 +128,15 @@ export function NewSubmissionPage() {
             severity: 'success',
           }),
         );
-        setForm({ ...INITIAL_FORM });
+        const resetForm: SubmissionPayload = { ...INITIAL_FORM };
+        if (meta?.fields) {
+          Object.entries(meta.fields).forEach(([k, v]) => {
+            if (!(k in resetForm)) {
+              resetForm[k] = v.default_value ?? '';
+            }
+          });
+        }
+        setForm(resetForm);
         navigate('/records');
       } else {
         setValidation(out.validation);
@@ -245,17 +256,29 @@ export function NewSubmissionPage() {
           </Typography>
         </Box>
         <Chip
-          label="Rules engine online"
+          label={
+            isHealthError
+              ? 'Rules engine offline'
+              : health?.status === 'ok'
+                ? 'Rules engine online'
+                : 'Connecting…'
+          }
           size="small"
           sx={{
-            bgcolor: '#ecf8f2',
-            color: '#25875b',
-            border: '1px solid #d7f0e2',
+            bgcolor: isHealthError ? '#fff0f0' : '#ecf8f2',
+            color: isHealthError ? '#c34f54' : '#25875b',
+            border: isHealthError ? '1px solid #f2d5d5' : '1px solid #d7f0e2',
             fontWeight: 700,
             fontSize: 11,
           }}
         />
       </Box>
+
+      {isMetaError && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          Unable to load form field metadata from the backend API. Verify the backend server is running.
+        </Alert>
+      )}
 
       <Box
         sx={{

@@ -35,6 +35,7 @@ class RulesRepository(BaseRepository[Rule]):
         name: str,
         description: str,
         form_types: list[str],
+        template_codes: list[str] | None = None,
         severity: str,
         enabled: bool,
         logic: dict[str, Any],
@@ -46,10 +47,12 @@ class RulesRepository(BaseRepository[Rule]):
         """Create or update a rule, incrementing version on update."""
         existing = self.get_by_id(rule_id)
         now = utc_now()
+        codes = list(template_codes or [])
         if existing is not None:
             existing.name = name
             existing.description = description
             existing.form_types = form_types
+            existing.template_codes = codes
             existing.severity = severity
             existing.enabled = enabled
             existing.logic = logic
@@ -66,6 +69,7 @@ class RulesRepository(BaseRepository[Rule]):
                 name=name,
                 description=description,
                 form_types=form_types,
+                template_codes=codes,
                 severity=severity,
                 enabled=enabled,
                 logic=logic,

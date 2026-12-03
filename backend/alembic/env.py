@@ -7,6 +7,7 @@ import app.approvers.models.approver_config  # noqa: F401
 import app.fields.models.field_metadata  # noqa: F401
 import app.rules.models.rule  # noqa: F401
 import app.submissions.models.submission  # noqa: F401
+import app.templates.models  # noqa: F401
 from alembic import context
 from app.common.models.base import Base
 from app.common.settings import get_settings

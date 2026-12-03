@@ -12,7 +12,10 @@ from app.fields.schemas.field_schema import FieldMetadataIn
 from app.rules.repositories.rules_repository import RulesRepository
 
 
-def serialize_field(record: FieldMetadata) -> dict[str, Any]:
+def serialize_field(
+    record: FieldMetadata,
+    template_codes: list[str] | None = None,
+) -> dict[str, Any]:
     """Convert a FieldMetadata ORM instance into the metadata dict shape."""
     return {
         "label": record.label,
@@ -22,6 +25,7 @@ def serialize_field(record: FieldMetadata) -> dict[str, Any]:
         "allowed_values": list(record.allowed_values or []),
         "allowed_operators": list(record.allowed_operators or []),
         "is_required": bool(record.is_required),
+        "template_codes": list(template_codes or []),
     }
 
 
@@ -33,9 +37,13 @@ class FieldsService:
         self.rules_repo = RulesRepository(db)
 
     def get_active_fields_map(self) -> dict[str, dict[str, Any]]:
-        """Return active fields keyed by field_id."""
+        """Return active fields keyed by field_id, enriched with template mappings."""
         records = self.repo.list_active()
-        return {record.field_id: serialize_field(record) for record in records}
+        mappings = self.repo.get_field_template_mappings()
+        return {
+            record.field_id: serialize_field(record, mappings.get(record.field_id))
+            for record in records
+        }
 
     def list_fields(self) -> list[dict[str, Any]]:
         """Return active fields as a list of field objects."""
@@ -81,13 +89,10 @@ class FieldsService:
             try:
                 if default_value is not None:
                     default_value = (
-                        int(default_value)
-                        if field.data_type == "integer"
-                        else float(default_value)
+                        int(default_value) if field.data_type == "integer" else float(default_value)
                     )
                 allowed_values = [
-                    int(v) if field.data_type == "integer" else float(v)
-                    for v in allowed_values
+                    int(v) if field.data_type == "integer" else float(v) for v in allowed_values
                 ]
             except (TypeError, ValueError) as exc:
                 raise HTTPException(
@@ -113,7 +118,8 @@ class FieldsService:
             is_required=bool(field.is_required),
             is_active=bool(field.is_active),
         )
-        return {"field_id": saved.field_id, **serialize_field(saved)}
+        mappings = self.repo.get_field_template_mappings()
+        return {"field_id": saved.field_id, **serialize_field(saved, mappings.get(saved.field_id))}
 
     def deactivate_field(self, field_id: str) -> dict[str, bool]:
         """Deactivate a custom field if not built-in or referenced by active rules."""

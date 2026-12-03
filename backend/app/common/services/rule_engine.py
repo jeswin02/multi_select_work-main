@@ -202,13 +202,51 @@ def has_field_in_tree(node: Any, field_id: str) -> bool:
         if node.get("field") == field_id:
             return True
         return any(
-            has_field_in_tree(v, field_id)
-            for k, v in node.items()
-            if k in ("all", "any", "not")
+            has_field_in_tree(v, field_id) for k, v in node.items() if k in ("all", "any", "not")
         )
     if isinstance(node, list):
         return any(has_field_in_tree(item, field_id) for item in node)
     return False
+
+
+def extract_first_field_in_tree(node: Any) -> str | None:
+    """Return the first field_id referenced in a condition tree, or None."""
+    if isinstance(node, dict):
+        field = node.get("field")
+        if isinstance(field, str) and field.strip():
+            return field.strip()
+        for key in ("all", "any", "not"):
+            if key in node:
+                found = extract_first_field_in_tree(node[key])
+                if found:
+                    return found
+    elif isinstance(node, list):
+        for item in node:
+            found = extract_first_field_in_tree(item)
+            if found:
+                return found
+    return None
+
+
+def extract_expected_field_values(node: Any) -> dict[str, Any]:
+    """Extract deterministic field=value assignments from an expectation condition tree."""
+    assignments: dict[str, Any] = {}
+    if not isinstance(node, dict):
+        return assignments
+    if "all" in node and isinstance(node["all"], list):
+        for child in node["all"]:
+            assignments.update(extract_expected_field_values(child))
+        return assignments
+    if "any" in node and isinstance(node["any"], list) and len(node["any"]) == 1:
+        return extract_expected_field_values(node["any"][0])
+    field = node.get("field")
+    op = node.get("op")
+    if isinstance(field, str) and field.strip():
+        if op == "eq" and "value" in node:
+            assignments[field.strip()] = node["value"]
+        elif op == "in" and isinstance(node.get("value"), list) and len(node["value"]) == 1:
+            assignments[field.strip()] = node["value"][0]
+    return assignments
 
 
 def evaluate_rule(rule_logic: Any, payload: dict[str, Any]) -> dict[str, Any]:
@@ -242,9 +280,14 @@ def validate_submission_payload(
         value = payload.get(fid)
         if meta.get("is_required") and (value is None or str(value).strip() == ""):
             raise HTTPException(400, f"{meta['label']} is required.")
-        if value is not None and str(value).strip() != "" and meta.get("type") in (
-            "number",
-            "integer",
+        if (
+            value is not None
+            and str(value).strip() != ""
+            and meta.get("type")
+            in (
+                "number",
+                "integer",
+            )
         ):
             try:
                 value = int(value) if meta.get("type") == "integer" else float(value)
@@ -293,8 +336,7 @@ def validate_approval_condition(
             )
         configured = field_meta.get("allowed_values") or []
         if configured and any(
-            not any(str(v).casefold() == str(x).casefold() for x in configured)
-            for v in values
+            not any(str(v).casefold() == str(x).casefold() for x in configured) for v in values
         ):
             raise HTTPException(
                 400,

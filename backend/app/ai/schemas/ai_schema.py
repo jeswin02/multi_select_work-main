@@ -28,8 +28,9 @@ class AIRequest(BaseModel):
     """Natural-language rule drafting request."""
 
     prompt: str
-    target_field: str = "business_model"
+    target_field: str | None = None
     form_types: list[str] = Field(default_factory=list)
+    template_codes: list[str] = Field(default_factory=list)
     existing_rule: dict[str, Any] | None = None
 
 
@@ -40,6 +41,7 @@ class AIDraftOut(BaseModel):
     name: str
     description: str
     form_types: list[str]
+    template_codes: list[str] = Field(default_factory=list)
     severity: str
     enabled: bool = True
     logic: dict[str, Any]

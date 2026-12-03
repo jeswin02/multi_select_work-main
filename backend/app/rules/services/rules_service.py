@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.common.services.rule_engine import (
     evaluate_rule,
+    extract_first_field_in_tree,
     has_field_in_tree,
     normalize_rule_logic,
     validate_logic,
@@ -27,6 +28,7 @@ def serialize_rule(record: Rule) -> dict[str, Any]:
         "name": record.name,
         "description": record.description or "",
         "form_types": list(record.form_types or []),
+        "template_codes": list(getattr(record, "template_codes", None) or []),
         "severity": record.severity,
         "enabled": bool(record.enabled),
         "logic": normalize_rule_logic(record.logic, target_field),
@@ -48,8 +50,7 @@ class RulesService:
 
     def _active_fields_map(self) -> dict[str, dict[str, Any]]:
         return {
-            record.field_id: serialize_field(record)
-            for record in self.fields_repo.list_active()
+            record.field_id: serialize_field(record) for record in self.fields_repo.list_active()
         }
 
     def list_rules(self) -> list[dict[str, Any]]:
@@ -58,38 +59,54 @@ class RulesService:
 
     def save_rule(self, rule: RuleIn) -> dict[str, Any]:
         """Validate and persist a rule (creating or incrementing version)."""
-        if not rule.name.strip() or not rule.form_types:
-            raise HTTPException(400, "Rule name and at least one form type are required.")
+        if not rule.name.strip():
+            raise HTTPException(400, "Rule name is required.")
+        form_types = list(rule.form_types) if rule.form_types else list(FORM_TYPES)
         fields_map = self._active_fields_map()
-        if rule.target_field not in fields_map:
-            raise HTTPException(400, "Select a valid target field.")
-        if not set(rule.form_types).issubset(set(FORM_TYPES)):
+        if not set(form_types).issubset(set(FORM_TYPES)):
             raise HTTPException(400, "Rule contains an unknown form type.")
 
         validate_logic(rule.logic, fields_map)
-        if "expectation" in rule.logic and not has_field_in_tree(
-            rule.logic["expectation"],
-            rule.target_field,
-        ):
-            raise HTTPException(
-                400,
-                "The selected target field must appear in the business expectation, "
-                "not only in applicability.",
-            )
+        explicit_target = (rule.target_field or "").strip()
+        if explicit_target:
+            if explicit_target not in fields_map:
+                raise HTTPException(400, "Select a valid target field.")
+            if "expectation" in rule.logic and not has_field_in_tree(
+                rule.logic["expectation"],
+                explicit_target,
+            ):
+                raise HTTPException(
+                    400,
+                    "The selected target field must appear in the business expectation, "
+                    "not only in applicability.",
+                )
+            resolved_target = explicit_target
+        else:
+            inferred = extract_first_field_in_tree(rule.logic.get("expectation"))
+            if not inferred or inferred not in fields_map:
+                raise HTTPException(400, "Add at least one THEN expectation condition.")
+            resolved_target = inferred
+
+        template_codes = sorted({c.strip().upper() for c in rule.template_codes if c and c.strip()})
+        message = (
+            rule.message.strip()
+            or f"Business expectation for '{rule.name.strip()}' was not satisfied."
+        )
 
         rid = rule.id or f"BR-{uuid.uuid4().hex[:6].upper()}"
         saved = self.repo.upsert(
             rule_id=rid,
-            name=rule.name,
+            name=rule.name.strip(),
             description=rule.description,
-            form_types=list(rule.form_types),
+            form_types=form_types,
+            template_codes=template_codes,
             severity=rule.severity,
             enabled=bool(rule.enabled),
             logic=rule.logic,
-            message=rule.message,
+            message=message,
             action=rule.action,
             priority=rule.priority,
-            target_field=rule.target_field,
+            target_field=resolved_target,
         )
         return serialize_rule(saved)
 

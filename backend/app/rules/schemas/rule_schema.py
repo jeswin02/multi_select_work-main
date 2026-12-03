@@ -9,14 +9,15 @@ class RuleIn(BaseModel):
     """Input payload for creating or versioning a business rule."""
 
     id: str | None = None
-    target_field: str = "business_model"
+    target_field: str | None = None
     name: str
     description: str = ""
     form_types: list[str] = Field(default_factory=list)
+    template_codes: list[str] = Field(default_factory=list)
     severity: str = "error"
     enabled: bool = True
     logic: dict[str, Any]
-    message: str
+    message: str = ""
     action: str = "REJECT"
     priority: int = 100
 
@@ -34,6 +35,7 @@ class RuleOut(BaseModel):
     name: str
     description: str
     form_types: list[str]
+    template_codes: list[str] = Field(default_factory=list)
     severity: str
     enabled: bool
     logic: dict[str, Any]

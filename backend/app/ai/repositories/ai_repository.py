@@ -13,8 +13,13 @@ class AIRepository:
         self.fields_repo = FieldsRepository(db)
 
     def get_active_fields_map(self) -> dict[str, dict[str, Any]]:
-        """Return active field metadata keyed by field_id."""
+        """Return active field metadata keyed by field_id, including template mappings."""
+        mappings = self.fields_repo.get_field_template_mappings()
         return {
-            record.field_id: serialize_field(record)
+            record.field_id: serialize_field(record, mappings.get(record.field_id))
             for record in self.fields_repo.list_active()
         }
+
+    def get_field_template_mappings(self) -> dict[str, list[str]]:
+        """Return active Excel template codes mapped to each field_id."""
+        return self.fields_repo.get_field_template_mappings()

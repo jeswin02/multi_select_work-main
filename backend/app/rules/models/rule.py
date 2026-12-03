@@ -34,3 +34,8 @@ class Rule(Base):
         nullable=False,
         default="requested_amount",
     )
+    template_codes: Mapped[list[str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=list,
+    )

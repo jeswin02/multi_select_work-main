@@ -11,17 +11,19 @@ from app.common.logging_config import configure_logging
 from app.common.settings import get_settings
 from app.common.utils.db import get_session_factory
 from app.fields.repositories.fields_repository import FieldsRepository
+from app.templates.repositories.templates_repository import TemplatesRepository
 
 settings = get_settings()
 logger = configure_logging(settings.log_level)
 
 
 def seed_reference_data() -> None:
-    """Idempotently ensure base fields and fallback approvers exist after Alembic migration."""
+    """Idempotently ensure base fields, approvers, and templates exist after Alembic migration."""
     session = get_session_factory()()
     try:
         FieldsRepository(session).ensure_base_fields()
         ApproversRepository(session).ensure_defaults()
+        TemplatesRepository(session).ensure_default_templates()
     except SQLAlchemyError as exc:
         session.rollback()
         logger.warning("Skipping reference seed check: %s", exc)

@@ -5,6 +5,7 @@ import GroupIcon from '@mui/icons-material/Group';
 import NoteAddIcon from '@mui/icons-material/NoteAdd';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import SettingsIcon from '@mui/icons-material/Settings';
+import TableViewIcon from '@mui/icons-material/TableView';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import Alert from '@mui/material/Alert';
 import Avatar from '@mui/material/Avatar';
@@ -35,6 +36,7 @@ const NAV_ITEMS: NavItemConfig[] = [
   { path: '/rules', label: 'Rule builder', icon: <AccountTreeIcon fontSize="small" /> },
   { path: '/routing', label: 'Approver routing', icon: <GroupIcon fontSize="small" /> },
   { path: '/fields', label: 'Field management', icon: <SettingsIcon fontSize="small" /> },
+  { path: '/templates', label: 'Excel templates', icon: <TableViewIcon fontSize="small" /> },
 ];
 
 interface AppLayoutProps {
@@ -67,6 +69,8 @@ export function AppLayout({ children }: AppLayoutProps) {
         return 'Field management';
       case '/routing':
         return 'Approver configuration';
+      case '/templates':
+        return 'Excel templates';
       default:
         return 'Business request';
     }
@@ -89,12 +93,20 @@ export function AppLayout({ children }: AppLayoutProps) {
         'Policies',
         'Approvers',
         'AiStatus',
+        'Templates',
       ]),
     );
   };
 
   return (
-    <Box sx={{ minHeight: '100vh', display: 'flex', bgcolor: 'background.default' }}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        display: 'flex',
+        flexDirection: { xs: 'column', md: 'row' },
+        bgcolor: 'background.default',
+      }}
+    >
       <Box
         component="aside"
         sx={{

@@ -28,6 +28,7 @@ class FieldMetadataOut(BaseModel):
     allowed_values: list[Any] = Field(default_factory=list)
     allowed_operators: list[str] = Field(default_factory=list)
     is_required: bool = False
+    template_codes: list[str] = Field(default_factory=list)
 
 
 class FieldDeactivateOut(BaseModel):

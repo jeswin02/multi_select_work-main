@@ -15,8 +15,9 @@ class MetadataService:
 
     def get_meta(self) -> dict[str, Any]:
         """Return active fields map, form types, field operators, and demo users."""
+        mappings = self.repo.fields_repo.get_field_template_mappings()
         fields_map = {
-            record.field_id: serialize_field(record)
+            record.field_id: serialize_field(record, mappings.get(record.field_id))
             for record in self.repo.get_active_fields()
         }
         return {

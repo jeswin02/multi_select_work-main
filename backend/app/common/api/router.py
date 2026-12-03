@@ -8,6 +8,7 @@ from app.health.api.router import router as health_router
 from app.metadata.api.router import router as metadata_router
 from app.rules.api.router import router as rules_router
 from app.submissions.api.router import router as submissions_router
+from app.templates.api.router import router as templates_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -19,3 +20,4 @@ api_router.include_router(submissions_router)
 api_router.include_router(approval_policies_router)
 api_router.include_router(approvers_router)
 api_router.include_router(ai_router)
+api_router.include_router(templates_router)

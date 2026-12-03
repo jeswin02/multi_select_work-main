@@ -28,6 +28,7 @@ export interface FieldMetadata {
   allowed_values: Array<string | number>;
   allowed_operators: RuleOperator[];
   is_required: boolean;
+  template_codes?: string[];
 }
 
 export interface FieldMetadataListItem extends FieldMetadata {
@@ -92,6 +93,7 @@ export interface Rule {
   name: string;
   description: string;
   form_types: string[];
+  template_codes?: string[];
   severity: RuleSeverity | string;
   enabled: boolean;
   logic: RuleLogicEnvelope;
@@ -104,10 +106,11 @@ export interface Rule {
 
 export interface RuleInput {
   id: string | null;
-  target_field: string;
+  target_field?: string | null;
   name: string;
   description: string;
   form_types: string[];
+  template_codes?: string[];
   severity: string;
   enabled: boolean;
   logic: RuleLogicEnvelope;
@@ -224,8 +227,9 @@ export interface ApproverConfigInput {
 
 export interface AIDraftRequest {
   prompt: string;
-  target_field: string;
+  target_field?: string | null;
   form_types: string[];
+  template_codes?: string[];
   existing_rule: RuleInput | null;
 }
 
@@ -234,6 +238,7 @@ export interface AIDraftResponse {
   name: string;
   description: string;
   form_types: string[];
+  template_codes?: string[];
   severity: string;
   enabled: boolean;
   logic: RuleLogicEnvelope;
@@ -264,4 +269,167 @@ export interface AITestResponse {
 export interface HealthResponse {
   status: string;
   openai_configured: boolean;
+}
+
+export interface SectionTableColumn {
+  id: string;
+  field_id: string | null;
+  column_key: string;
+  header_label: string;
+  data_type: string;
+  default_value: FieldValue;
+  allowed_values: Array<string | number>;
+  is_required: boolean;
+  is_readonly: boolean;
+  sort_order: number;
+  excel_config: Record<string, unknown>;
+}
+
+export interface SectionTable {
+  id: string;
+  code: string;
+  title: string;
+  row_label: string | null;
+  table_layout: string;
+  min_rows: number;
+  max_rows: number | null;
+  allow_add_rows: boolean;
+  sort_order: number;
+  layout_config: Record<string, unknown>;
+  columns: SectionTableColumn[];
+}
+
+export interface SectionField {
+  id: string;
+  field_id: string;
+  label: string;
+  label_override: string | null;
+  placeholder: string | null;
+  data_type: string;
+  default_value: FieldValue;
+  default_value_override: FieldValue;
+  allowed_values: Array<string | number>;
+  is_required: boolean;
+  is_required_override: boolean | null;
+  is_readonly: boolean;
+  is_repeatable: boolean;
+  max_occurrences: number | null;
+  sort_order: number;
+  excel_config: Record<string, unknown>;
+}
+
+export interface SectionMaster {
+  id: string;
+  parent_section_id: string | null;
+  code: string;
+  title: string;
+  description: string;
+  sheet_name: string | null;
+  section_type: string;
+  layout_mode: string;
+  sort_order: number;
+  is_repeatable: boolean;
+  style_config: Record<string, unknown>;
+  fields: SectionField[];
+  tables: SectionTable[];
+  subsections: SectionMaster[];
+}
+
+export interface ExcelTemplate {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  form_type: string;
+  workbook_config: Record<string, unknown>;
+  is_active: boolean;
+  version: number;
+  updated_at: string;
+  sections: SectionMaster[];
+}
+
+export interface ExcelTemplateInput {
+  id?: string | null;
+  code: string;
+  name: string;
+  description?: string;
+  form_type?: string;
+  workbook_config?: Record<string, unknown>;
+}
+
+export interface SectionMasterInput {
+  id?: string | null;
+  parent_section_id?: string | null;
+  code: string;
+  title: string;
+  description?: string;
+  sheet_name?: string | null;
+  section_type: string;
+  layout_mode: string;
+  sort_order: number;
+  is_repeatable?: boolean;
+  style_config?: Record<string, unknown>;
+}
+
+export interface SectionFieldInput {
+  id?: string | null;
+  field_id: string;
+  label_override?: string | null;
+  placeholder?: string | null;
+  default_value_override?: FieldValue;
+  is_required_override?: boolean | null;
+  is_readonly?: boolean;
+  is_repeatable?: boolean;
+  max_occurrences?: number | null;
+  sort_order: number;
+  excel_config?: Record<string, unknown>;
+  create_field_if_missing?: boolean;
+  data_type?: FieldDataType;
+  allowed_values?: Array<string | number>;
+}
+
+export interface SectionTableInput {
+  id?: string | null;
+  code: string;
+  title: string;
+  row_label?: string | null;
+  table_layout: string;
+  min_rows: number;
+  max_rows?: number | null;
+  allow_add_rows: boolean;
+  sort_order: number;
+  layout_config?: Record<string, unknown>;
+}
+
+export interface SectionTableColumnInput {
+  id?: string | null;
+  field_id?: string | null;
+  column_key: string;
+  header_label: string;
+  data_type?: string;
+  default_value?: FieldValue;
+  allowed_values?: Array<string | number>;
+  is_required: boolean;
+  is_readonly?: boolean;
+  sort_order: number;
+  excel_config?: Record<string, unknown>;
+}
+
+export interface GenerateTemplateInput {
+  context?: Record<string, FieldValue>;
+  rule_ids?: string[] | null;
+  apply_rules?: boolean;
+}
+
+export interface MatchedRuleSummary {
+  rule_id: string;
+  rule_name: string;
+  priority: number;
+  applied_values: Record<string, FieldValue>;
+}
+
+export interface RuleResolutionPreview {
+  template_code: string;
+  matched_rules: MatchedRuleSummary[];
+  resolved_values: Record<string, FieldValue>;
 }

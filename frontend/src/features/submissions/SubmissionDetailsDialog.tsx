@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import Box from '@mui/material/Box';
@@ -32,6 +32,10 @@ export function SubmissionDetailsDialog({
   onDecision,
 }: SubmissionDetailsDialogProps) {
   const [comments, setComments] = useState('');
+
+  useEffect(() => {
+    setComments('');
+  }, [submission?.id]);
 
   if (!submission) {
     return null;
@@ -84,7 +88,7 @@ export function SubmissionDetailsDialog({
                   mb: 0.25,
                 }}
               >
-                {key.replace('_', ' ')}
+                {key.replace(/_/g, ' ')}
               </Typography>
               <Typography sx={{ fontSize: 12, fontWeight: 700 }}>
                 {key === 'requested_amount'
